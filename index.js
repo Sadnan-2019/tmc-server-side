@@ -61,28 +61,174 @@ const ReviewUpload = multer({ storage: createCloudinaryStorage("ReviewerImage") 
 
 // --- API ROUTES ---
 
+// app.get("/all-doctors", async (req, res) => {
+//   try {
+//     const dbClient = await connectDB();
+//     const doctors = await dbClient.db("trishal_medical_center").collection("doctors").find({}).toArray();
+//     res.send(doctors);
+//   } catch (error) {
+//     res.status(500).send({ error: error.message });
+//   }
+// });
+
 app.get("/all-doctors", async (req, res) => {
   try {
     const dbClient = await connectDB();
-    const doctors = await dbClient.db("trishal_medical_center").collection("doctors").find({}).toArray();
-    res.send(doctors);
+
+    const doctors = await dbClient
+      .db("trishal_medical_center")
+      .collection("doctors")
+      .find({})
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    // Return all required doctor information
+    const formattedDoctors = doctors.map((doctor) => ({
+      _id: doctor._id,
+      name: doctor.name || "",
+      speciality: doctor.speciality || "",
+      imageUrl: doctor.imageUrl || "",
+      qualifications: doctor.qualifications || "",
+      services: Array.isArray(doctor.services)
+        ? doctor.services
+        : [],
+      rating: doctor.rating ?? null,
+      experience: doctor.experience || "",
+      patients: doctor.patients || "",
+      createdAt: doctor.createdAt || null,
+    }));
+
+    res.status(200).send(formattedDoctors);
+
   } catch (error) {
-    res.status(500).send({ error: error.message });
+    console.error("Get Doctors Error:", error);
+
+    res.status(500).send({
+      success: false,
+      message: "Failed to fetch doctors",
+      error: error.message,
+    });
   }
 });
+
+// app.post("/doctors", doctorsUpload.single("file"), async (req, res) => {
+//   try {
+//     const dbClient = await connectDB();
+//     const { name, speciality } = req.body;
+//     // req.file.path-এ ক্লাউডিনারির পার্মানেন্ট সিকিউর URL চলে আসে
+//     const imageUrl = req.file ? req.file.path : "";
+//     const result = await dbClient.db("trishal_medical_center").collection("doctors").insertOne({ name, speciality, imageUrl });
+//     res.send(result);
+//   } catch (error) {
+//     res.status(500).send({ error: error.message });
+//   }
+// });
 
 app.post("/doctors", doctorsUpload.single("file"), async (req, res) => {
   try {
     const dbClient = await connectDB();
-    const { name, speciality } = req.body;
-    // req.file.path-এ ক্লাউডিনারির পার্মানেন্ট সিকিউর URL চলে আসে
+
+    const {
+      name,
+      speciality,
+      qualifications,
+      services,
+      rating,
+      experience,
+      patients,
+    } = req.body;
+
+    // Validate required fields
+    if (!name || !speciality || !qualifications) {
+      return res.status(400).send({
+        success: false,
+        message: "Name, speciality and qualifications are required.",
+      });
+    }
+
+    // Cloudinary permanent image URL
     const imageUrl = req.file ? req.file.path : "";
-    const result = await dbClient.db("trishal_medical_center").collection("doctors").insertOne({ name, speciality, imageUrl });
-    res.send(result);
+
+    if (!imageUrl) {
+      return res.status(400).send({
+        success: false,
+        message: "Doctor image is required.",
+      });
+    }
+
+    // Parse specialty services
+    let parsedServices = [];
+
+    if (services) {
+      try {
+        parsedServices = JSON.parse(services);
+
+        if (!Array.isArray(parsedServices)) {
+          return res.status(400).send({
+            success: false,
+            message: "Services must be an array.",
+          });
+        }
+      } catch {
+        return res.status(400).send({
+          success: false,
+          message: "Invalid services format.",
+        });
+      }
+    }
+
+    // Doctor information
+    const doctorInfo = {
+      name: name.trim(),
+      speciality: speciality.trim(),
+      qualifications: qualifications.trim(),
+      imageUrl,
+      services: parsedServices,
+      rating:
+        rating !== undefined && rating !== ""
+          ? Number(rating)
+          : null,
+      experience: experience?.trim() || "",
+      patients: patients?.trim() || "",
+      createdAt: new Date(),
+    };
+
+    // Validate rating
+    if (
+      doctorInfo.rating !== null &&
+      (!Number.isFinite(doctorInfo.rating) ||
+        doctorInfo.rating < 0 ||
+        doctorInfo.rating > 5)
+    ) {
+      return res.status(400).send({
+        success: false,
+        message: "Rating must be between 0 and 5.",
+      });
+    }
+
+    // Save to MongoDB
+    const result = await dbClient
+      .db("trishal_medical_center")
+      .collection("doctors")
+      .insertOne(doctorInfo);
+
+    res.status(201).send({
+      success: true,
+      message: "Doctor saved successfully!",
+      insertedId: result.insertedId,
+      doctor: doctorInfo,
+    });
+
   } catch (error) {
-    res.status(500).send({ error: error.message });
+    console.error("Doctor Save Error:", error);
+
+    res.status(500).send({
+      success: false,
+      message: error.message || "Failed to save doctor.",
+    });
   }
 });
+
 
 app.delete("/doctor/:id", async (req, res) => {
   try {
