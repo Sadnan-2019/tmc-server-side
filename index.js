@@ -111,19 +111,6 @@ app.get("/all-doctors", async (req, res) => {
   }
 });
 
-// app.post("/doctors", doctorsUpload.single("file"), async (req, res) => {
-//   try {
-//     const dbClient = await connectDB();
-//     const { name, speciality } = req.body;
-//     // req.file.path-এ ক্লাউডিনারির পার্মানেন্ট সিকিউর URL চলে আসে
-//     const imageUrl = req.file ? req.file.path : "";
-//     const result = await dbClient.db("trishal_medical_center").collection("doctors").insertOne({ name, speciality, imageUrl });
-//     res.send(result);
-//   } catch (error) {
-//     res.status(500).send({ error: error.message });
-//   }
-// });
-
 const uploadDoctorImage = (req, res, next) => {
   doctorsUpload.single("file")(req, res, (err) => {
     if (err) {
@@ -253,7 +240,6 @@ app.post("/doctors", uploadDoctorImage, async (req, res) => {
     });
   }
 });
-
 
 
 app.put("/update-doctors/:doctorId", uploadDoctorImage, async (req, res) => {
@@ -392,9 +378,6 @@ app.put("/update-doctors/:doctorId", uploadDoctorImage, async (req, res) => {
   }
 });
 
-
-
-
 app.delete("/doctor/:id", async (req, res) => {
   try {
     const dbClient = await connectDB();
@@ -405,17 +388,6 @@ app.delete("/doctor/:id", async (req, res) => {
   }
 });
 
-
-
-
-
-
-
-
-
-
-
-
 app.get("/all-health-package", async (req, res) => {
   try {
     const dbClient = await connectDB();
@@ -425,22 +397,6 @@ app.get("/all-health-package", async (req, res) => {
     res.status(500).send({ error: error.message });
   }
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 app.post("/healthpackage", HealthPackageUpload.single("file"), async (req, res) => {
   try {
@@ -474,6 +430,7 @@ app.get("/all-department", async (req, res) => {
   }
 });
 
+
 app.post("/department", upload.single("file"), async (req, res) => {
   try {
     const dbClient = await connectDB();
@@ -486,6 +443,81 @@ app.post("/department", upload.single("file"), async (req, res) => {
   }
 });
 
+app.put("/update-department/:deptId", uploadDepartmentImage, async (req, res) => {
+  try {
+    const { deptId } = req.params;
+
+    if (!ObjectId.isValid(deptId)) {
+      return res.status(400).send({
+        success: false,
+        message: "Invalid department ID.",
+      });
+    }
+
+    const dbClient = await connectDB();
+    const deptCollection = dbClient
+      .db("trishal_medical_center")
+      .collection("department");
+
+    const filter = { _id: new ObjectId(deptId) };
+    const existingDept = await deptCollection.findOne(filter);
+
+    if (!existingDept) {
+      return res.status(404).send({
+        success: false,
+        message: "Department not found.",
+      });
+    }
+
+    const deptName = req.body.dept_name?.trim() || existingDept.dept_name || "";
+    const description =
+      req.body.description?.trim() || existingDept.description || "";
+
+    if (!deptName || !description) {
+      return res.status(400).send({
+        success: false,
+        message: "Department name and description are required.",
+      });
+    }
+
+    // Keep existing Cloudinary image unless a new file is uploaded
+    const uploadedImageUrl =
+      req.file?.path || req.file?.secure_url || req.file?.url || "";
+    const imageUrl = uploadedImageUrl || existingDept.imageUrl || "";
+
+    const updatedFields = {
+      dept_name: deptName,
+      description,
+      imageUrl,
+      updatedAt: new Date(),
+    };
+
+    const result = await deptCollection.updateOne(filter, {
+      $set: updatedFields,
+    });
+
+    return res.status(200).send({
+      success: true,
+      message: "Department updated successfully!",
+      acknowledged: result.acknowledged,
+      matchedCount: result.matchedCount,
+      modifiedCount: result.modifiedCount,
+      department: {
+        _id: existingDept._id,
+        ...updatedFields,
+      },
+    });
+  } catch (error) {
+    console.error("Department Update Error:", error);
+    return res.status(500).send({
+      success: false,
+      message: error.message || "Failed to update department.",
+    });
+  }
+});
+
+
+
 app.delete("/department/:id", async (req, res) => {
   try {
     const dbClient = await connectDB();
@@ -495,6 +527,19 @@ app.delete("/department/:id", async (req, res) => {
     res.status(500).send({ error: error.message });
   }
 });
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 app.put("/users/:email", async (req, res) => {
   try {
