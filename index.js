@@ -256,6 +256,145 @@ app.post("/doctors", uploadDoctorImage, async (req, res) => {
 
 
 
+app.put("/update-doctors/:doctorId", uploadDoctorImage, async (req, res) => {
+  try {
+    const { doctorId } = req.params;
+
+    if (!ObjectId.isValid(doctorId)) {
+      return res.status(400).send({
+        success: false,
+        message: "Invalid doctor ID.",
+      });
+    }
+
+    const dbClient = await connectDB();
+    const doctorsCollection = dbClient
+      .db("trishal_medical_center")
+      .collection("doctors");
+
+    const filter = { _id: new ObjectId(doctorId) };
+    const existingDoctor = await doctorsCollection.findOne(filter);
+
+    if (!existingDoctor) {
+      return res.status(404).send({
+        success: false,
+        message: "Doctor not found.",
+      });
+    }
+
+    const {
+      name,
+      speciality,
+      qualifications,
+      services,
+      rating,
+      experience,
+      patients,
+    } = req.body;
+
+    // 1. Validate required text fields
+    if (!name?.trim() || !speciality?.trim() || !qualifications?.trim()) {
+      return res.status(400).send({
+        success: false,
+        message: "Name, speciality, and qualifications are required.",
+      });
+    }
+
+    // 2. Parse & sanitize specialty services (supports JSON string or array)
+    let parsedServices = [];
+
+    if (services !== undefined && services !== null && services !== "") {
+      if (Array.isArray(services)) {
+        parsedServices = services;
+      } else if (typeof services === "string") {
+        try {
+          const decoded = JSON.parse(services);
+          if (!Array.isArray(decoded)) {
+            return res.status(400).send({
+              success: false,
+              message: "Services must be an array.",
+            });
+          }
+          parsedServices = decoded;
+        } catch {
+          return res.status(400).send({
+            success: false,
+            message: "Invalid services format.",
+          });
+        }
+      } else {
+        return res.status(400).send({
+          success: false,
+          message: "Invalid services format.",
+        });
+      }
+    }
+
+    const cleanedServices = parsedServices
+      .map((item) => (typeof item === "string" ? item.trim() : ""))
+      .filter(Boolean);
+
+    // 3. Parse & validate rating (empty string -> null)
+    let parsedRating = null;
+    if (rating !== undefined && rating !== null && String(rating).trim() !== "") {
+      const numRating = Number(rating);
+      if (!Number.isFinite(numRating) || numRating < 0 || numRating > 5) {
+        return res.status(400).send({
+          success: false,
+          message: "Rating must be a valid number between 0 and 5.",
+        });
+      }
+      parsedRating = numRating;
+    }
+
+    // 4. Keep existing imageUrl unless a new image was uploaded
+    const uploadedImageUrl =
+      req.file?.path || req.file?.secure_url || req.file?.url || "";
+    const imageUrl = uploadedImageUrl || existingDoctor.imageUrl || "";
+
+    // 5. Build update payload matching POST /doctors + ManageDoctor fields
+    const updatedFields = {
+      name: name.trim(),
+      speciality: speciality.trim(),
+      qualifications: qualifications.trim(),
+      services: cleanedServices,
+      rating: parsedRating,
+      experience: typeof experience === "string" ? experience.trim() : "",
+      patients: typeof patients === "string" ? patients.trim() : "",
+      imageUrl,
+      createdAt: existingDoctor.createdAt || new Date(),
+      updatedAt: new Date(),
+    };
+
+    const result = await doctorsCollection.updateOne(filter, {
+      $set: updatedFields,
+    });
+
+    const updatedDoctor = {
+      _id: existingDoctor._id,
+      ...updatedFields,
+    };
+
+    return res.status(200).send({
+      success: true,
+      message: "Doctor updated successfully!",
+      acknowledged: result.acknowledged,
+      matchedCount: result.matchedCount,
+      modifiedCount: result.modifiedCount,
+      doctor: updatedDoctor,
+    });
+  } catch (error) {
+    console.error("Doctor Update Error:", error);
+    return res.status(500).send({
+      success: false,
+      message: error.message || "Failed to update doctor.",
+    });
+  }
+});
+
+
+
+
 app.delete("/doctor/:id", async (req, res) => {
   try {
     const dbClient = await connectDB();
@@ -266,6 +405,17 @@ app.delete("/doctor/:id", async (req, res) => {
   }
 });
 
+
+
+
+
+
+
+
+
+
+
+
 app.get("/all-health-package", async (req, res) => {
   try {
     const dbClient = await connectDB();
@@ -275,6 +425,22 @@ app.get("/all-health-package", async (req, res) => {
     res.status(500).send({ error: error.message });
   }
 });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 app.post("/healthpackage", HealthPackageUpload.single("file"), async (req, res) => {
   try {
