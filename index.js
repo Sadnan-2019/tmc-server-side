@@ -443,6 +443,20 @@ app.post("/department", upload.single("file"), async (req, res) => {
   }
 });
 
+
+const uploadDepartmentImage = (req, res, next) => {
+  upload.single("file")(req, res, (err) => {
+    if (err) {
+      console.error("Department Image Upload Error:", err);
+      return res.status(400).send({
+        success: false,
+        message: err.message || "Failed to upload department image.",
+      });
+    }
+    next();
+  });
+};
+
 app.put("/update-department/:deptId", uploadDepartmentImage, async (req, res) => {
   try {
     const { deptId } = req.params;
@@ -480,7 +494,6 @@ app.put("/update-department/:deptId", uploadDepartmentImage, async (req, res) =>
       });
     }
 
-    // Keep existing Cloudinary image unless a new file is uploaded
     const uploadedImageUrl =
       req.file?.path || req.file?.secure_url || req.file?.url || "";
     const imageUrl = uploadedImageUrl || existingDept.imageUrl || "";
