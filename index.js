@@ -644,10 +644,16 @@ app.get("/booking-appoinment", async (req, res) => {
 app.get("/all-review", async (req, res) => {
   try {
     const dbClient = await connectDB();
-    const reviews = await dbClient.db("trishal_medical_center").collection("reviewcollection").find({}.toString() === "" ? {} : {}).toArray();
-    res.send(reviews);
+    const reviews = await dbClient
+      .db("trishal_medical_center")
+      .collection("reviewcollection")
+      .find({})
+      .toArray();
+
+    return res.status(200).send(reviews);
   } catch (error) {
-    res.status(500).send({ error: error.message });
+    console.error("Get Reviews Error:", error);
+    return res.status(500).send({ error: error.message });
   }
 });
 
